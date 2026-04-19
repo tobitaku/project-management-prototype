@@ -1,0 +1,235 @@
+### IntelliJ HTTP-Client - Smoke-Test der Session-2-API
+### Reihenfolge von oben nach unten ausführen; die Variablen werden aus den Response-Bodies gezogen.
+
+@host = http://localhost:8080
+@contentType = application/json
+
+### ------------------------------------------------------------------
+### USERS
+### ------------------------------------------------------------------
+
+### 1. Admin anlegen
+POST {{host}}/api/v1/users
+Content-Type: {{contentType}}
+
+{
+  "email": "admin@example.com",
+  "password": "admin-pass-1234",
+  "firstName": "Ada",
+  "lastName": "Admin",
+  "role": "ADMIN"
+}
+
+> {% client.global.set("adminId", response.body.id); %}
+
+### 2. Projektleiterin anlegen
+POST {{host}}/api/v1/users
+Content-Type: {{contentType}}
+
+{
+  "email": "lead@example.com",
+  "password": "lead-pass-1234",
+  "firstName": "Lara",
+  "lastName": "Lead",
+  "role": "PROJECT_LEAD"
+}
+
+> {% client.global.set("leadId", response.body.id); %}
+
+### 3. Mitarbeiter anlegen
+POST {{host}}/api/v1/users
+Content-Type: {{contentType}}
+
+{
+  "email": "emp@example.com",
+  "password": "emp-pass-1234",
+  "firstName": "Erik",
+  "lastName": "Employee",
+  "role": "EMPLOYEE"
+}
+
+> {% client.global.set("empId", response.body.id); %}
+
+### 4. Alle Nutzer auflisten
+GET {{host}}/api/v1/users
+
+### 5. Einen Nutzer holen
+GET {{host}}/api/v1/users/{{leadId}}
+
+### 6. Nutzer aktualisieren
+PUT {{host}}/api/v1/users/{{empId}}
+Content-Type: {{contentType}}
+
+{
+  "firstName": "Erik",
+  "lastName": "Mitarbeiter",
+  "role": "EMPLOYEE",
+  "active": true
+}
+
+### 7. Nutzer deaktivieren (Soft Delete)
+DELETE {{host}}/api/v1/users/{{empId}}
+
+### 8. Validierungsfehler (400) — ungültige E-Mail
+POST {{host}}/api/v1/users
+Content-Type: {{contentType}}
+
+{
+  "email": "keine-email",
+  "password": "short",
+  "firstName": "",
+  "lastName": "",
+  "role": "EMPLOYEE"
+}
+
+### 9. Konfliktfehler (409) — doppelte E-Mail
+POST {{host}}/api/v1/users
+Content-Type: {{contentType}}
+
+{
+  "email": "admin@example.com",
+  "password": "admin-pass-1234",
+  "firstName": "Ada",
+  "lastName": "Admin",
+  "role": "ADMIN"
+}
+
+### ------------------------------------------------------------------
+### PROJECTS
+### ------------------------------------------------------------------
+
+### 10. Projekt anlegen (Projektleiterin wird automatisch LEAD)
+POST {{host}}/api/v1/projects
+Content-Type: {{contentType}}
+
+{
+  "name": "Kundenportal Relaunch",
+  "description": "Re-Plattformierung des Kundenportals auf React und Spring Boot.",
+  "createdByUserId": "{{leadId}}"
+}
+
+> {% client.global.set("projectId", response.body.id); %}
+
+### 11. Projekte auflisten
+GET {{host}}/api/v1/projects
+
+### 12. Einzelnes Projekt
+GET {{host}}/api/v1/projects/{{projectId}}
+
+### 13. Projekt bearbeiten
+PUT {{host}}/api/v1/projects/{{projectId}}
+Content-Type: {{contentType}}
+
+{
+  "name": "Kundenportal Relaunch (Phase 1)",
+  "description": "Fokus auf Login, Dashboard und Benachrichtigungen."
+}
+
+### 14. Mitarbeiter als MEMBER hinzufügen
+POST {{host}}/api/v1/projects/{{projectId}}/members
+Content-Type: {{contentType}}
+
+{
+  "userId": "{{empId}}",
+  "projectRole": "MEMBER"
+}
+
+### 15. Mitgliederliste
+GET {{host}}/api/v1/projects/{{projectId}}/members
+
+### 16. Mitglied entfernen
+DELETE {{host}}/api/v1/projects/{{projectId}}/members/{{empId}}
+
+### 17. 404 — Projekt nicht gefunden
+GET {{host}}/api/v1/projects/00000000-0000-0000-0000-000000000000
+
+### ------------------------------------------------------------------
+### TASKS
+### ------------------------------------------------------------------
+
+### 18. Mitarbeiter erneut hinzufügen (für Task-Assignment)
+POST {{host}}/api/v1/projects/{{projectId}}/members
+Content-Type: {{contentType}}
+
+{
+  "userId": "{{empId}}",
+  "projectRole": "MEMBER"
+}
+
+### 19. Aufgabe ohne Assignee anlegen
+POST {{host}}/api/v1/projects/{{projectId}}/tasks
+Content-Type: {{contentType}}
+
+{
+  "title": "Design-Mockups erstellen",
+  "description": "Low-Fidelity-Mockups für Login und Dashboard."
+}
+
+> {% client.global.set("taskId", response.body.id); %}
+
+### 20. Aufgabe mit Assignee anlegen
+POST {{host}}/api/v1/projects/{{projectId}}/tasks
+Content-Type: {{contentType}}
+
+{
+  "title": "REST-Endpoints implementieren",
+  "description": "Projekt- und Aufgabenverwaltung.",
+  "assigneeId": "{{empId}}"
+}
+
+### 21. Aufgaben eines Projekts
+GET {{host}}/api/v1/projects/{{projectId}}/tasks
+
+### 22. Aufgabe holen
+GET {{host}}/api/v1/projects/{{projectId}}/tasks/{{taskId}}
+
+### 23. Aufgabe bearbeiten
+PUT {{host}}/api/v1/projects/{{projectId}}/tasks/{{taskId}}
+Content-Type: {{contentType}}
+
+{
+  "title": "Design-Mockups (v2)",
+  "description": "Mid-Fidelity-Mockups mit Kommentaren aus Review.",
+  "assigneeId": "{{empId}}"
+}
+
+### 24. Status auf IN_PROGRESS setzen
+PATCH {{host}}/api/v1/projects/{{projectId}}/tasks/{{taskId}}/status
+Content-Type: {{contentType}}
+
+{
+  "status": "IN_PROGRESS"
+}
+
+### 25. Status auf DONE setzen
+PATCH {{host}}/api/v1/projects/{{projectId}}/tasks/{{taskId}}/status
+Content-Type: {{contentType}}
+
+{
+  "status": "DONE"
+}
+
+### 26. Projekt erneut holen — doneTaskCount sollte gestiegen sein
+GET {{host}}/api/v1/projects/{{projectId}}
+
+### 27. Aufgabe löschen
+DELETE {{host}}/api/v1/projects/{{projectId}}/tasks/{{taskId}}
+
+### 28. Projekt archivieren
+POST {{host}}/api/v1/projects/{{projectId}}/archive
+
+### 29. Archiviertes Projekt bearbeiten → 409 CONFLICT
+PUT {{host}}/api/v1/projects/{{projectId}}
+Content-Type: {{contentType}}
+
+{
+  "name": "Nicht erlaubt",
+  "description": "Archiviert."
+}
+
+### ------------------------------------------------------------------
+### OPENAPI
+### ------------------------------------------------------------------
+
+### 30. OpenAPI-Dokument
+GET {{host}}/v3/api-docs
