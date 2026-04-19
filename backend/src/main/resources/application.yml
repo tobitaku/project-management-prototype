@@ -1,0 +1,45 @@
+spring:
+  application:
+    name: pm-backend
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/pm}
+    username: ${DB_USER:pm}
+    password: ${DB_PASSWORD:pm}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+        format_sql: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+
+server:
+  port: 8080
+
+pm:
+  security:
+    jwt:
+      secret: ${JWT_SECRET:change-me-in-production-this-must-be-at-least-32-bytes-long}
+      expiration-minutes: 60
+  cors:
+    allowed-origins:
+      - http://localhost:5173
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  level:
+    root: INFO
+    com.iufallstudie.pm: DEBUG
+    org.hibernate.SQL: INFO

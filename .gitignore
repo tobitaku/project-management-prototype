@@ -1,0 +1,33 @@
+# Build outputs
+build/
+out/
+target/
+.gradle/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.fleet/
+.project
+.classpath
+.settings/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs & local env
+*.log
+.env
+.env.local
+.env.*.local
+
+# Node / frontend
+node_modules/
+dist/
+frontend/dist/
+coverage/
+
+# Docker volumes (managed by named volume but just in case)
+pgdata/
