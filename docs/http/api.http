@@ -1,29 +1,43 @@
-### IntelliJ HTTP-Client - Smoke-Test der Session-2-API
-### Reihenfolge von oben nach unten ausführen; die Variablen werden aus den Response-Bodies gezogen.
+### IntelliJ HTTP-Client - Smoke-Test nach Session 3 (JWT/Security)
+### Reihenfolge von oben nach unten ausfuehren. Tokens werden automatisch in Variablen gespeichert.
+### Der Admin-Nutzer wird beim ersten Start via DataInitializer angelegt (admin@pm.local / admin12345).
 
 @host = http://localhost:8080
 @contentType = application/json
 
 ### ------------------------------------------------------------------
-### USERS
+### AUTH — Bootstrap
 ### ------------------------------------------------------------------
 
-### 1. Admin anlegen
-POST {{host}}/api/v1/users
+### 1. Admin-Login (Bootstrap-Credentials aus DataInitializer)
+POST {{host}}/api/v1/auth/login
 Content-Type: {{contentType}}
 
 {
-  "email": "admin@example.com",
-  "password": "admin-pass-1234",
-  "firstName": "Ada",
-  "lastName": "Admin",
-  "role": "ADMIN"
+  "email": "admin@pm.local",
+  "password": "admin12345"
 }
 
-> {% client.global.set("adminId", response.body.id); %}
+> {% client.global.set("adminToken", response.body.token); %}
 
-### 2. Projektleiterin anlegen
+### 2. /auth/me — aktueller Nutzer
+GET {{host}}/api/v1/auth/me
+Authorization: Bearer {{adminToken}}
+
+### 3. 401 — geschuetzter Endpunkt ohne Token
+GET {{host}}/api/v1/users
+
+### 4. 401 — ungueltiges Token
+GET {{host}}/api/v1/users
+Authorization: Bearer not-a-valid-token
+
+### ------------------------------------------------------------------
+### USERS (nur ADMIN)
+### ------------------------------------------------------------------
+
+### 5. Projektleiterin anlegen
 POST {{host}}/api/v1/users
+Authorization: Bearer {{adminToken}}
 Content-Type: {{contentType}}
 
 {
@@ -36,8 +50,9 @@ Content-Type: {{contentType}}
 
 > {% client.global.set("leadId", response.body.id); %}
 
-### 3. Mitarbeiter anlegen
+### 6. Mitarbeiter anlegen
 POST {{host}}/api/v1/users
+Authorization: Bearer {{adminToken}}
 Content-Type: {{contentType}}
 
 {
@@ -50,74 +65,111 @@ Content-Type: {{contentType}}
 
 > {% client.global.set("empId", response.body.id); %}
 
-### 4. Alle Nutzer auflisten
+### 7. Alle Nutzer auflisten
 GET {{host}}/api/v1/users
+Authorization: Bearer {{adminToken}}
 
-### 5. Einen Nutzer holen
-GET {{host}}/api/v1/users/{{leadId}}
-
-### 6. Nutzer aktualisieren
-PUT {{host}}/api/v1/users/{{empId}}
-Content-Type: {{contentType}}
-
-{
-  "firstName": "Erik",
-  "lastName": "Mitarbeiter",
-  "role": "EMPLOYEE",
-  "active": true
-}
-
-### 7. Nutzer deaktivieren (Soft Delete)
-DELETE {{host}}/api/v1/users/{{empId}}
-
-### 8. Validierungsfehler (400) — ungültige E-Mail
+### 8. Konfliktfehler (409) — doppelte E-Mail
 POST {{host}}/api/v1/users
+Authorization: Bearer {{adminToken}}
 Content-Type: {{contentType}}
 
 {
-  "email": "keine-email",
-  "password": "short",
-  "firstName": "",
-  "lastName": "",
-  "role": "EMPLOYEE"
+  "email": "lead@example.com",
+  "password": "lead-pass-1234",
+  "firstName": "Lara",
+  "lastName": "Lead",
+  "role": "PROJECT_LEAD"
 }
 
-### 9. Konfliktfehler (409) — doppelte E-Mail
-POST {{host}}/api/v1/users
+### ------------------------------------------------------------------
+### AUTH — Login als Lead und Employee
+### ------------------------------------------------------------------
+
+### 9. Login als Projektleiterin
+POST {{host}}/api/v1/auth/login
 Content-Type: {{contentType}}
 
 {
-  "email": "admin@example.com",
-  "password": "admin-pass-1234",
-  "firstName": "Ada",
-  "lastName": "Admin",
-  "role": "ADMIN"
+  "email": "lead@example.com",
+  "password": "lead-pass-1234"
 }
+
+> {% client.global.set("leadToken", response.body.token); %}
+
+### 10. Login als Mitarbeiter
+POST {{host}}/api/v1/auth/login
+Content-Type: {{contentType}}
+
+{
+  "email": "emp@example.com",
+  "password": "emp-pass-1234"
+}
+
+> {% client.global.set("empToken", response.body.token); %}
+
+### 11. 401 — falsches Passwort
+POST {{host}}/api/v1/auth/login
+Content-Type: {{contentType}}
+
+{
+  "email": "lead@example.com",
+  "password": "wrong-password"
+}
+
+### 12. 403 — EMPLOYEE darf /users nicht sehen
+GET {{host}}/api/v1/users
+Authorization: Bearer {{empToken}}
 
 ### ------------------------------------------------------------------
 ### PROJECTS
 ### ------------------------------------------------------------------
 
-### 10. Projekt anlegen (Projektleiterin wird automatisch LEAD)
+### 13. Projekt anlegen als Lead (wird automatisch LEAD)
 POST {{host}}/api/v1/projects
+Authorization: Bearer {{leadToken}}
 Content-Type: {{contentType}}
 
 {
   "name": "Kundenportal Relaunch",
-  "description": "Re-Plattformierung des Kundenportals auf React und Spring Boot.",
-  "createdByUserId": "{{leadId}}"
+  "description": "Re-Plattformierung des Kundenportals auf React und Spring Boot."
 }
 
 > {% client.global.set("projectId", response.body.id); %}
 
-### 11. Projekte auflisten
+### 14. 403 — EMPLOYEE darf kein Projekt anlegen
+POST {{host}}/api/v1/projects
+Authorization: Bearer {{empToken}}
+Content-Type: {{contentType}}
+
+{
+  "name": "Unerlaubt",
+  "description": "Sollte mit 403 abgelehnt werden."
+}
+
+### 15. Projekte sichtbar fuer Lead (sieht sein eigenes)
 GET {{host}}/api/v1/projects
+Authorization: Bearer {{leadToken}}
 
-### 12. Einzelnes Projekt
+### 16. Projekte sichtbar fuer Employee (noch leer — kein Member)
+GET {{host}}/api/v1/projects
+Authorization: Bearer {{empToken}}
+
+### 17. Projekte aus Admin-Sicht (alle)
+GET {{host}}/api/v1/projects
+Authorization: Bearer {{adminToken}}
+
+### 18. 403 — EMPLOYEE sieht fremdes Projekt nicht
 GET {{host}}/api/v1/projects/{{projectId}}
+Authorization: Bearer {{empToken}}
 
-### 13. Projekt bearbeiten
+### 19. Projektdetails als Lead
+GET {{host}}/api/v1/projects/{{projectId}}
+Authorization: Bearer {{leadToken}}
+
+### 20. Projekt bearbeiten (LEAD)
 PUT {{host}}/api/v1/projects/{{projectId}}
+Authorization: Bearer {{leadToken}}
 Content-Type: {{contentType}}
 
 {
@@ -125,8 +177,9 @@ Content-Type: {{contentType}}
   "description": "Fokus auf Login, Dashboard und Benachrichtigungen."
 }
 
-### 14. Mitarbeiter als MEMBER hinzufügen
+### 21. Mitarbeiter als MEMBER hinzufuegen (LEAD)
 POST {{host}}/api/v1/projects/{{projectId}}/members
+Authorization: Bearer {{leadToken}}
 Content-Type: {{contentType}}
 
 {
@@ -134,92 +187,78 @@ Content-Type: {{contentType}}
   "projectRole": "MEMBER"
 }
 
-### 15. Mitgliederliste
+### 22. Mitgliederliste (jedes Mitglied darf)
 GET {{host}}/api/v1/projects/{{projectId}}/members
+Authorization: Bearer {{empToken}}
 
-### 16. Mitglied entfernen
-DELETE {{host}}/api/v1/projects/{{projectId}}/members/{{empId}}
+### 23. 403 — EMPLOYEE darf keinen Member hinzufuegen
+POST {{host}}/api/v1/projects/{{projectId}}/members
+Authorization: Bearer {{empToken}}
+Content-Type: {{contentType}}
 
-### 17. 404 — Projekt nicht gefunden
-GET {{host}}/api/v1/projects/00000000-0000-0000-0000-000000000000
+{
+  "userId": "{{empId}}",
+  "projectRole": "MEMBER"
+}
 
 ### ------------------------------------------------------------------
 ### TASKS
 ### ------------------------------------------------------------------
 
-### 18. Mitarbeiter erneut hinzufügen (für Task-Assignment)
-POST {{host}}/api/v1/projects/{{projectId}}/members
-Content-Type: {{contentType}}
-
-{
-  "userId": "{{empId}}",
-  "projectRole": "MEMBER"
-}
-
-### 19. Aufgabe ohne Assignee anlegen
+### 24. Aufgabe anlegen als Mitglied (EMPLOYEE)
 POST {{host}}/api/v1/projects/{{projectId}}/tasks
+Authorization: Bearer {{empToken}}
 Content-Type: {{contentType}}
 
 {
   "title": "Design-Mockups erstellen",
-  "description": "Low-Fidelity-Mockups für Login und Dashboard."
+  "description": "Low-Fidelity-Mockups fuer Login und Dashboard.",
+  "assigneeId": "{{empId}}"
 }
 
 > {% client.global.set("taskId", response.body.id); %}
 
-### 20. Aufgabe mit Assignee anlegen
-POST {{host}}/api/v1/projects/{{projectId}}/tasks
-Content-Type: {{contentType}}
-
-{
-  "title": "REST-Endpoints implementieren",
-  "description": "Projekt- und Aufgabenverwaltung.",
-  "assigneeId": "{{empId}}"
-}
-
-### 21. Aufgaben eines Projekts
+### 25. Aufgaben des Projekts (Member)
 GET {{host}}/api/v1/projects/{{projectId}}/tasks
+Authorization: Bearer {{empToken}}
 
-### 22. Aufgabe holen
-GET {{host}}/api/v1/projects/{{projectId}}/tasks/{{taskId}}
-
-### 23. Aufgabe bearbeiten
-PUT {{host}}/api/v1/projects/{{projectId}}/tasks/{{taskId}}
-Content-Type: {{contentType}}
-
-{
-  "title": "Design-Mockups (v2)",
-  "description": "Mid-Fidelity-Mockups mit Kommentaren aus Review.",
-  "assigneeId": "{{empId}}"
-}
-
-### 24. Status auf IN_PROGRESS setzen
+### 26. Status auf IN_PROGRESS (Member)
 PATCH {{host}}/api/v1/projects/{{projectId}}/tasks/{{taskId}}/status
+Authorization: Bearer {{empToken}}
 Content-Type: {{contentType}}
 
 {
   "status": "IN_PROGRESS"
 }
 
-### 25. Status auf DONE setzen
+### 27. Status auf DONE (Member)
 PATCH {{host}}/api/v1/projects/{{projectId}}/tasks/{{taskId}}/status
+Authorization: Bearer {{empToken}}
 Content-Type: {{contentType}}
 
 {
   "status": "DONE"
 }
 
-### 26. Projekt erneut holen — doneTaskCount sollte gestiegen sein
-GET {{host}}/api/v1/projects/{{projectId}}
-
-### 27. Aufgabe löschen
+### 28. 403 — EMPLOYEE darf keine Aufgabe loeschen
 DELETE {{host}}/api/v1/projects/{{projectId}}/tasks/{{taskId}}
+Authorization: Bearer {{empToken}}
 
-### 28. Projekt archivieren
+### 29. Aufgabe loeschen als LEAD
+DELETE {{host}}/api/v1/projects/{{projectId}}/tasks/{{taskId}}
+Authorization: Bearer {{leadToken}}
+
+### 30. Mitglied entfernen (LEAD)
+DELETE {{host}}/api/v1/projects/{{projectId}}/members/{{empId}}
+Authorization: Bearer {{leadToken}}
+
+### 31. Projekt archivieren (LEAD)
 POST {{host}}/api/v1/projects/{{projectId}}/archive
+Authorization: Bearer {{leadToken}}
 
-### 29. Archiviertes Projekt bearbeiten → 409 CONFLICT
+### 32. 409 — archiviertes Projekt bearbeiten
 PUT {{host}}/api/v1/projects/{{projectId}}
+Authorization: Bearer {{leadToken}}
 Content-Type: {{contentType}}
 
 {
@@ -231,5 +270,9 @@ Content-Type: {{contentType}}
 ### OPENAPI
 ### ------------------------------------------------------------------
 
-### 30. OpenAPI-Dokument
+### 33. OpenAPI-Dokument (oeffentlich)
 GET {{host}}/v3/api-docs
+
+### 34. Logout (zustandslos — Client verwirft Token)
+POST {{host}}/api/v1/auth/logout
+Authorization: Bearer {{adminToken}}

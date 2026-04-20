@@ -14,6 +14,7 @@ import com.iufallstudie.pm.project.domain.ProjectRepository;
 import com.iufallstudie.pm.project.domain.ProjectRole;
 import com.iufallstudie.pm.project.domain.ProjectStatus;
 import com.iufallstudie.pm.user.domain.User;
+import com.iufallstudie.pm.user.domain.UserRole;
 import com.iufallstudie.pm.user.service.UserService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,8 +43,15 @@ public class ProjectService {
     }
 
     @Transactional(readOnly = true)
-    public List<ProjectResponse> listProjects() {
-        return projectRepository.findAll().stream()
+    public List<ProjectResponse> listVisibleProjects(UUID userId, UserRole role) {
+        if (role == UserRole.ADMIN) {
+            return projectRepository.findAll().stream()
+                    .map(projectMapper::toResponse)
+                    .toList();
+        }
+        return memberRepository.findByUserId(userId).stream()
+                .map(ProjectMember::getProject)
+                .distinct()
                 .map(projectMapper::toResponse)
                 .toList();
     }
@@ -53,8 +61,8 @@ public class ProjectService {
         return projectMapper.toResponse(loadProject(id));
     }
 
-    public ProjectResponse createProject(CreateProjectRequest request) {
-        User creator = userService.loadUser(request.createdByUserId());
+    public ProjectResponse createProject(CreateProjectRequest request, UUID creatorUserId) {
+        User creator = userService.loadUser(creatorUserId);
 
         Project project = new Project();
         project.setId(UUID.randomUUID());
