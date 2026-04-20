@@ -6,30 +6,36 @@ Die ausführliche Spezifikation (Stack, Architektur, Domänenmodell, API) steht 
 
 ## Stack
 
-- **Backend**: Java 21, Spring Boot 3.4, Spring Security (JWT), Spring Data JPA, Flyway, PostgreSQL 16, Gradle (Kotlin DSL)
-- **Frontend**: React 18 + TypeScript, Vite, TanStack Query, Tailwind (folgt in Session 4)
+- **Backend**: Java 21, Spring Boot 3.4, Spring Security (JWT), Spring Data JPA, Flyway, PostgreSQL 16, Gradle (Kotlin DSL), MapStruct
+- **Frontend**: React 19 + TypeScript, Vite, TanStack Query, React Router, Tailwind, React Hook Form + Zod
+- **Tests**: JUnit 5, Mockito, Testcontainers (PostgreSQL), Vitest, Testing Library
 - **Infrastruktur**: Docker Compose für PostgreSQL
 
 ## Projektstruktur
 
 ```
 project-management-prototype/
-├── backend/               # Spring Boot Anwendung
-│   ├── build.gradle.kts
-│   ├── settings.gradle.kts
-│   └── src/main/...
-├── docker-compose.yml     # PostgreSQL für lokale Entwicklung
-├── CLAUDE.md              # Verbindliche Prototyp-Spezifikation
+├── backend/                  # Spring Boot Anwendung (Gradle Kotlin DSL)
+│   └── src/main/java/com/iufallstudie/pm/{common,user,project,task,auth}
+├── frontend/                 # Vite + React + TS
+│   └── src/{features,routes,shared}
+├── docker-compose.yml        # PostgreSQL für lokale Entwicklung
+├── docs/
+│   ├── screenshots/          # Screenshots für die Fallstudie
+│   ├── uml/class-diagram.puml
+│   ├── http/api.http         # Beispielaufrufe (IntelliJ HTTP-Client)
+│   └── ai-log.md             # Protokoll des Claude-Code-Einsatzes
+├── CLAUDE.md                 # Verbindliche Prototyp-Spezifikation
 └── README.md
 ```
 
 ## Voraussetzungen
 
-- Java 21
-- Docker Desktop (für PostgreSQL)
-- Optional: Gradle (sonst `./gradlew`)
+- Java 21 (z. B. `brew install openjdk@21`)
+- Node.js 20+ und npm
+- Docker Desktop
 
-## Setup — Session 1
+## Lokal starten
 
 ### 1. Datenbank starten
 
@@ -37,7 +43,7 @@ project-management-prototype/
 docker compose up -d
 ```
 
-Die Datenbank ist unter `localhost:5432` erreichbar (Datenbank `pm`, Nutzer `pm`, Passwort `pm`).
+Postgres läuft unter `localhost:5432` (DB `pm`, Nutzer `pm`, Passwort `pm`, Container `pm-postgres`).
 
 ### 2. Backend starten
 
@@ -46,22 +52,55 @@ cd backend
 ./gradlew bootRun
 ```
 
-Beim Start führt Flyway die Migration `V1__init_schema.sql` aus und legt die Tabellen `users`, `projects`, `project_members` und `tasks` an.
+Flyway führt beim ersten Start `V1__init_schema.sql` aus. Das Backend lauscht auf `http://localhost:8080`, Swagger-UI auf `http://localhost:8080/swagger-ui.html`, OpenAPI-JSON auf `http://localhost:8080/v3/api-docs`.
 
-### 3. Verifikation
+Initialer Admin wird beim Boot angelegt (siehe `application.yml` bzw. das Seed-Log). Mit `docs/http/api.http` lässt sich ein Admin anlegen oder direkt Login + Folge-Requests gegen die API testen.
 
-Schema gegen die laufende Datenbank prüfen:
+### 3. Frontend starten
 
 ```bash
-docker exec -it pm-postgres psql -U pm -d pm -c "\dt"
+cd frontend
+npm install
+npm run dev
 ```
 
-Erwartete Ausgabe enthält `users`, `projects`, `project_members`, `tasks`, `flyway_schema_history`.
+Vite serviert die App auf `http://localhost:5173` und proxied `/api` zum Backend.
+
+## Tests
+
+### Backend
+
+```bash
+cd backend
+./gradlew test
+```
+
+- Unit-Tests: `ProjectServiceTest`, `TaskServiceTest`, `ProjectSecurityTest`
+- Integrationstest: `ApiIntegrationTest` (Spring Boot + Testcontainers Postgres 16, MockMvc) — prüft Login-Flow, 401 ohne Token, `POST /projects` mit gültigen/ungültigen Daten, 403 für EMPLOYEE auf fremdes Projekt
+
+Die Testcontainer-Tests starten automatisch eine Postgres-Instanz via Docker — Docker Desktop muss laufen.
+
+### Frontend
+
+```bash
+cd frontend
+npm run test       # Einmalläufe (Vitest)
+npm run typecheck  # TypeScript-Prüfung
+npm run build      # Produktionsbuild
+```
+
+Abgedeckt: `LoginPage`, `ProjectsListPage` (Rendering, Validierung, Erfolgsflows).
+
+## API-Dokumentation
+
+- Swagger-UI: `http://localhost:8080/swagger-ui.html`
+- OpenAPI-JSON: `http://localhost:8080/v3/api-docs`
+- Beispielaufrufe: [`docs/http/api.http`](docs/http/api.http)
 
 ## Sessions (siehe CLAUDE.md §8)
 
 - [x] **Session 1** — Setup, Domänenmodell, Flyway-V1-Migration
-- [ ] **Session 2** — REST-API (Repositories, Services, Controller, DTOs, OpenAPI)
-- [ ] **Session 3** — Security (JWT, Authentifizierung, Autorisierung)
-- [ ] **Session 4** — Frontend (Vite, React, Routing, Formulare, Auth)
-- [ ] **Session 5** — Tests und Politur
+- [x] **Session 2** — REST-API (Repositories, Services, Controller, DTOs, OpenAPI)
+- [x] **Session 3** — Security (JWT, Authentifizierung, Autorisierung)
+- [x] **Session 4** — Frontend (Vite, React, Routing, Formulare, Auth)
+- [x] **Session 5** — Tests, README, UML, Screenshots, AI-Log

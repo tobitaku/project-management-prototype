@@ -1,0 +1,98 @@
+@startuml class-diagram
+title Projekt- und Aufgabenmanagementsystem — Kernklassen
+
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+hide empty members
+
+package "user.domain" {
+    enum UserRole {
+        ADMIN
+        PROJECT_LEAD
+        EMPLOYEE
+    }
+    class User {
+        - id : UUID
+        - email : String
+        - passwordHash : String
+        - firstName : String
+        - lastName : String
+        - role : UserRole
+        - createdAt : Instant
+        - active : boolean
+    }
+    User --> UserRole
+}
+
+package "project.domain" {
+    enum ProjectStatus {
+        ACTIVE
+        ARCHIVED
+    }
+    enum ProjectRole {
+        LEAD
+        MEMBER
+    }
+    class Project {
+        - id : UUID
+        - name : String
+        - description : String
+        - status : ProjectStatus
+        - createdAt : Instant
+    }
+    class ProjectMember {
+        - id : UUID
+        - projectRole : ProjectRole
+    }
+    Project --> ProjectStatus
+    Project "1" o-- "*" ProjectMember : members
+    ProjectMember --> ProjectRole
+    ProjectMember --> User : user
+    Project --> User : createdBy
+}
+
+package "task.domain" {
+    enum TaskStatus {
+        OPEN
+        IN_PROGRESS
+        DONE
+    }
+    class Task {
+        - id : UUID
+        - title : String
+        - description : String
+        - status : TaskStatus
+        - createdAt : Instant
+        - updatedAt : Instant
+    }
+    Task --> TaskStatus
+    Task --> User : assignee
+    Project "1" o-- "*" Task : tasks
+}
+
+package "Beispielschicht: Projektmodul" {
+    class ProjectController <<REST>> {
+        + list() : List<ProjectResponse>
+        + create(req) : ProjectResponse
+        + archive(id) : ProjectResponse
+    }
+    class ProjectService <<@Service>> {
+        + createProject(req, userId) : ProjectResponse
+        + archiveProject(id) : ProjectResponse
+        + updateProject(id, req) : ProjectResponse
+    }
+    interface ProjectRepository <<JpaRepository>>
+    interface ProjectMemberRepository <<JpaRepository>>
+    class ProjectMapper <<MapStruct>> {
+        + toResponse(Project) : ProjectResponse
+    }
+
+    ProjectController --> ProjectService
+    ProjectService --> ProjectRepository
+    ProjectService --> ProjectMemberRepository
+    ProjectService --> ProjectMapper
+    ProjectRepository ..> Project
+    ProjectMemberRepository ..> ProjectMember
+}
+
+@enduml
